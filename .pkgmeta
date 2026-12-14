@@ -1,0 +1,6 @@
+package-as: XiusTooltip
+
+ignore:
+  - .github
+  - .gitignore
+  - "*.zip"
