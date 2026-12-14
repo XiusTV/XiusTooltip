@@ -1474,6 +1474,11 @@ function Unit.Init()
         Unit.ResetWrappedLines(tooltip)
         Unit.ResetTooltipChrome(tooltip)
         stopBarTicker()
+        -- Drop custom SetPoints so the next GameTooltip_SetDefaultAnchor cannot
+        -- hit "anchor family connection" against GameTooltipDefaultContainer.
+        if type(tooltip.ClearAllPoints) == "function" then
+            pcall(tooltip.ClearAllPoints, tooltip)
+        end
     end)
 
     if _G.GameTooltipStatusBar and _G.GameTooltipStatusBar.HookScript then
@@ -1495,6 +1500,11 @@ function Unit.Init()
         end)
     end
 
+    -- XiusCore clears leftover SetPoints before Blizzard's default-container
+    -- SetPoint; this post-hook then applies CURSOR / CUSTOM / bar-bump anchors.
+    if XiusCore and XiusCore.InstallTooltipAnchorGuard then
+        pcall(XiusCore.InstallTooltipAnchorGuard, XiusCore)
+    end
     if type(_G.hooksecurefunc) == "function" and type(_G.GameTooltip_SetDefaultAnchor) == "function" then
         _G.hooksecurefunc("GameTooltip_SetDefaultAnchor", onSetDefaultAnchor)
     end

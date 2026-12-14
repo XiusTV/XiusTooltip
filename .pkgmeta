@@ -1,5 +1,8 @@
 package-as: XiusTooltip
 
+required-dependencies:
+  - xius-core
+
 ignore:
   - .github
   - .gitignore

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+### Fixed
+- Tooltip SetPoint / anchor-family connection error when Blizzard re-anchors GameTooltip after custom addon tooltip positioning (clears leftover points on hide and relies on Xius Core's default-anchor guard).
+
 ## 1.0.0
 ### Added
 - **Classic dark tooltip styling** — Dark slate background and clean borders via `NineSlice`, with automatic bottom breathing room above docked bars
