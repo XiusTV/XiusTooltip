@@ -1,10 +1,10 @@
 --[[
     Xius Tooltip — Unit Tooltip, Classic Theme, Borders, Docked Bars & Anchor
-    Clean-room 16001 implementation with strict secret-value guards and zero
+    Clean-room implementation with strict secret-value guards and zero
     BackdropTemplate usage on GameTooltip.
 ]]
 
-local _, ns = ...
+local addonName, ns = ...
 
 local type = type
 local pairs = pairs
@@ -186,7 +186,15 @@ function Unit.ApplyTooltipChrome(tooltip, borderR, borderG, borderB)
     local bg = Const.CLASSIC_BG
     local border = Const.CLASSIC_BORDER
     if borderR and borderG and borderB then
-        border = { r = borderR, g = borderG, b = borderB, a = 0.95 }
+        Unit.borderPool = Unit.borderPool or {}
+        local bTbl = Unit.borderPool[tooltip]
+        if not bTbl then
+            bTbl = { r = borderR, g = borderG, b = borderB, a = 0.95 }
+            Unit.borderPool[tooltip] = bTbl
+        else
+            bTbl.r, bTbl.g, bTbl.b, bTbl.a = borderR, borderG, borderB, 0.95
+        end
+        border = bTbl
     end
 
     Unit.activeBorder = Unit.activeBorder or {}
@@ -196,17 +204,31 @@ function Unit.ApplyTooltipChrome(tooltip, borderR, borderG, borderB)
     applyNineSliceColors(tooltip, bg, border)
 
     if _G.C_Timer and _G.C_Timer.After then
-        _G.C_Timer.After(0, function()
-            if Unit.tipGen[tooltip] ~= gen then
-                return
-            end
-            if type(tooltip.IsShown) == "function" then
-                local okS, shown = pcall(tooltip.IsShown, tooltip)
-                if okS and shown then
-                    applyNineSliceColors(tooltip, bg, border)
+        Unit.pendingChrome = Unit.pendingChrome or {}
+        Unit.pendingChrome[tooltip] = gen
+        if not Unit.chromeFlushFn then
+            Unit.chromeFlushFn = function()
+                Unit.chromeFlushArmed = false
+                local pending = Unit.pendingChrome
+                if not pending then
+                    return
+                end
+                for tip, tipGen in pairs(pending) do
+                    pending[tip] = nil
+                    if Unit.tipGen[tip] == tipGen and type(tip.IsShown) == "function" then
+                        local okS, shown = pcall(tip.IsShown, tip)
+                        if okS and not Fn.IsSecret(shown) and shown then
+                            local b = Unit.activeBorder and Unit.activeBorder[tip] or Const.CLASSIC_BORDER
+                            applyNineSliceColors(tip, Const.CLASSIC_BG, b)
+                        end
+                    end
                 end
             end
-        end)
+        end
+        if not Unit.chromeFlushArmed then
+            Unit.chromeFlushArmed = true
+            _G.C_Timer.After(0, Unit.chromeFlushFn)
+        end
     end
 end
 
@@ -502,20 +524,27 @@ local function updateDockedBars(unit)
     if db.showHealthBar then
         local okMax, maxHP = pcall(_G.UnitHealthMax, unit)
         local okCur, curHP = pcall(_G.UnitHealth, unit)
-        hpBar:ClearAllPoints()
-        hpBar:SetPoint("TOPLEFT", gt, "BOTTOMLEFT", 2, anchorY)
-        hpBar:SetPoint("TOPRIGHT", gt, "BOTTOMRIGHT", -2, anchorY)
-        hpBar:SetHeight(barH)
-        hpBar:SetStatusBarColor(0.10, 0.80, 0.15)
-        if hpBar.textOverlay then
-            hpBar.textOverlay:SetFrameLevel((hpBar:GetFrameLevel() or 1) + 2)
+        if hpBar._xttAnchorY ~= anchorY or hpBar._xttBarH ~= barH or hpBar._xttGT ~= gt then
+            hpBar:ClearAllPoints()
+            hpBar:SetPoint("TOPLEFT", gt, "BOTTOMLEFT", 2, anchorY)
+            hpBar:SetPoint("TOPRIGHT", gt, "BOTTOMRIGHT", -2, anchorY)
+            hpBar:SetHeight(barH)
+            hpBar:SetStatusBarColor(0.10, 0.80, 0.15)
+            hpBar._xttAnchorY = anchorY
+            hpBar._xttBarH = barH
+            hpBar._xttGT = gt
+            if hpBar.textOverlay then
+                hpBar.textOverlay:SetFrameLevel((hpBar:GetFrameLevel() or 1) + 2)
+            end
         end
         if okMax and okCur and maxHP ~= nil and curHP ~= nil then
             pcall(hpBar.SetMinMaxValues, hpBar, 0, maxHP)
             pcall(hpBar.SetValue, hpBar, curHP)
         end
         updateBarText(hpBar, unit, curHP, maxHP, db.showBarText, false, nil)
-        hpBar:Show()
+        if not hpBar:IsShown() then
+            hpBar:Show()
+        end
         anchorY = anchorY - barH - 2
     else
         hpBar:Hide()
@@ -528,20 +557,30 @@ local function updateDockedBars(unit)
         local hasPower = (safeMaxP == nil and okMaxP and maxP ~= nil) or (safeMaxP and safeMaxP > 0)
         if hasPower then
             local pr, pg, pb, pNum = getPowerColor(unit)
-            pwBar:ClearAllPoints()
-            pwBar:SetPoint("TOPLEFT", gt, "BOTTOMLEFT", 2, anchorY)
-            pwBar:SetPoint("TOPRIGHT", gt, "BOTTOMRIGHT", -2, anchorY)
-            pwBar:SetHeight(barH)
-            pwBar:SetStatusBarColor(pr, pg, pb)
-            if pwBar.textOverlay then
-                pwBar.textOverlay:SetFrameLevel((pwBar:GetFrameLevel() or 1) + 2)
+            if pwBar._xttAnchorY ~= anchorY or pwBar._xttBarH ~= barH or pwBar._xttGT ~= gt then
+                pwBar:ClearAllPoints()
+                pwBar:SetPoint("TOPLEFT", gt, "BOTTOMLEFT", 2, anchorY)
+                pwBar:SetPoint("TOPRIGHT", gt, "BOTTOMRIGHT", -2, anchorY)
+                pwBar:SetHeight(barH)
+                pwBar._xttAnchorY = anchorY
+                pwBar._xttBarH = barH
+                pwBar._xttGT = gt
+                if pwBar.textOverlay then
+                    pwBar.textOverlay:SetFrameLevel((pwBar:GetFrameLevel() or 1) + 2)
+                end
+            end
+            if pwBar._xttPR ~= pr or pwBar._xttPG ~= pg or pwBar._xttPB ~= pb then
+                pwBar:SetStatusBarColor(pr, pg, pb)
+                pwBar._xttPR, pwBar._xttPG, pwBar._xttPB = pr, pg, pb
             end
             pcall(pwBar.SetMinMaxValues, pwBar, 0, maxP)
             if okCurP and curP ~= nil then
                 pcall(pwBar.SetValue, pwBar, curP)
             end
             updateBarText(pwBar, unit, curP, maxP, db.showBarText, true, pNum)
-            pwBar:Show()
+            if not pwBar:IsShown() then
+                pwBar:Show()
+            end
         else
             pwBar:Hide()
         end
@@ -565,6 +604,19 @@ local function stopBarTicker()
     end
 end
 
+local function onBarTickerTick()
+    local gt = _G.GameTooltip
+    if not gt or not gt:IsShown() or not Unit.activeUnit then
+        stopBarTicker()
+        return
+    end
+    if not Fn.SafeUnitExists(Unit.activeUnit) then
+        stopBarTicker()
+        return
+    end
+    updateDockedBars(Unit.activeUnit)
+end
+
 local function startBarTicker(unit, guid)
     stopBarTicker()
     Unit.activeUnit = unit
@@ -576,18 +628,7 @@ local function startBarTicker(unit, guid)
         return
     end
     if _G.C_Timer and _G.C_Timer.NewTicker then
-        Unit.barTicker = _G.C_Timer.NewTicker(0.2, function()
-            local gt = _G.GameTooltip
-            if not gt or not gt:IsShown() or not Unit.activeUnit then
-                stopBarTicker()
-                return
-            end
-            if not Fn.SafeUnitExists(Unit.activeUnit) then
-                stopBarTicker()
-                return
-            end
-            updateDockedBars(Unit.activeUnit)
-        end)
+        Unit.barTicker = _G.C_Timer.NewTicker(0.2, onBarTickerTick)
     end
 end
 
@@ -804,6 +845,21 @@ end
 
 local function resolvePlayerZone(unit, guid)
     if Fn.SafeUnitIsUnit(unit, "player") then
+        local core = _G.XiusCore
+        local zb = type(core) == "table" and type(core.UseService) == "function" and core:UseService("ZoneBus")
+        if zb and type(zb.Get) == "function" then
+            local z = zb:Get()
+            if type(z) == "table" then
+                local sub = Fn.SafeString(z.subZone)
+                if sub and sub ~= "" then
+                    return sub
+                end
+                local real = Fn.SafeString(z.realZone)
+                if real and real ~= "" then
+                    return real
+                end
+            end
+        end
         local sub = type(_G.GetSubZoneText) == "function" and Fn.SafeString(_G.GetSubZoneText())
         local real = type(_G.GetRealZoneText) == "function" and Fn.SafeString(_G.GetRealZoneText())
         if sub and sub ~= "" then
@@ -1431,16 +1487,25 @@ function Unit.Init()
         return
     end
 
-    local tdp = _G.TooltipDataProcessor
-    local types = _G.Enum and _G.Enum.TooltipDataType
-    if type(tdp) == "table" and type(tdp.AddTooltipPostCall) == "function" and type(types) == "table" and types.Unit then
-        tdp.AddTooltipPostCall(types.Unit, function(tooltip, data)
-            renderUnitTooltip(tooltip, data)
-        end)
-    elseif type(gt.HasScript) == "function" and gt:HasScript("OnTooltipSetUnit") then
-        gt:HookScript("OnTooltipSetUnit", function(tooltip)
-            renderUnitTooltip(tooltip, nil)
-        end)
+    local core = _G.XiusCore
+    local busRegistered = false
+    if type(core) == "table" and type(core.AddUnitTooltipHandler) == "function" then
+        core:AddUnitTooltipHandler("XiusTooltip", 100, renderUnitTooltip, { allowSecret = true, allowAnchorNone = true })
+        busRegistered = true
+    end
+
+    if not busRegistered then
+        local tdp = _G.TooltipDataProcessor
+        local types = _G.Enum and _G.Enum.TooltipDataType
+        if type(tdp) == "table" and type(tdp.AddTooltipPostCall) == "function" and type(types) == "table" and types.Unit then
+            tdp.AddTooltipPostCall(types.Unit, function(tooltip, data)
+                renderUnitTooltip(tooltip, data)
+            end)
+        elseif type(gt.HasScript) == "function" and gt:HasScript("OnTooltipSetUnit") then
+            gt:HookScript("OnTooltipSetUnit", function(tooltip)
+                renderUnitTooltip(tooltip, nil)
+            end)
+        end
     end
 
     gt:HookScript("OnShow", function(tooltip)

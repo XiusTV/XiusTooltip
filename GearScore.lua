@@ -1,9 +1,9 @@
 --[[
     Xius Tooltip — GearScore, Average iLvl, Talents & Throttled Inspect Engine
-    Clean-room 16001 implementation with strict secret-value guards.
+    Clean-room implementation with strict secret-value guards.
 ]]
 
-local _, ns = ...
+local addonName, ns = ...
 
 local type = type
 local pairs = pairs
@@ -437,7 +437,7 @@ function GS.GetPlayerScore(unit, guid, onReady)
 end
 
 ---------------------------------------------------------------------------
--- 16001 Talent & Dual-Spec Reader
+-- Modern Talent & Dual-Spec Reader
 ---------------------------------------------------------------------------
 
 local function readForeverConfig(configID)
@@ -1042,7 +1042,15 @@ function GS.Init()
     local f = CreateFrame("Frame")
     f:RegisterEvent("INSPECT_READY")
     f:RegisterEvent("UNIT_INVENTORY_CHANGED")
-    f:RegisterEvent("PLAYER_REGEN_ENABLED")
+    local combatRegistered = false
+    local core = _G.XiusCore
+    if type(core) == "table" and type(core.RegisterCallback) == "function" then
+        core:RegisterCallback("XIUS_COMBAT_LEAVE", GS, processQueue)
+        combatRegistered = true
+    end
+    if not combatRegistered then
+        f:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end
     f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
     f:RegisterEvent("PLAYER_TARGET_CHANGED")
 

@@ -32,7 +32,7 @@ local Fn = ns.Fn
 
 Const.ADDON = addonName
 Const.TITLE = "Xius Tooltip"
-Const.VERSION = "1.0.0"
+Const.VERSION = "1.1.0"
 Const.PREFIX = "|cffFFD100Xius Tooltip:|r "
 Const.WHITE = "Interface\\Buttons\\WHITE8X8"
 Const.BAR_TEXTURE = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
@@ -85,7 +85,7 @@ State.loaded = false
 State.moverUnlocked = false
 
 ---------------------------------------------------------------------------
--- Client Detection & Secret Guards (Forever 16001)
+-- Client Detection & Secret Guards
 ---------------------------------------------------------------------------
 
 function Fn.IsForeverClient()
@@ -133,7 +133,24 @@ function Fn.IsTBCFamily()
     return false
 end
 
+local function getSecretSvc()
+    local cached = State.secretSvc
+    if cached then
+        return cached
+    end
+    local core = _G.XiusCore
+    if type(core) == "table" and type(core.UseService) == "function" then
+        cached = core:UseService("SecretValue")
+        State.secretSvc = cached
+    end
+    return cached
+end
+
 function Fn.IsSecret(value)
+    local sv = getSecretSvc()
+    if sv then
+        return sv:IsSecret(value)
+    end
     if type(value) == "nil" then
         return false
     end
@@ -155,6 +172,10 @@ function Fn.IsSecret(value)
 end
 
 function Fn.IsSecretTable(tbl)
+    local sv = getSecretSvc()
+    if sv then
+        return sv:IsSecretTable(tbl)
+    end
     if type(tbl) ~= "table" then
         return true
     end
@@ -179,6 +200,10 @@ function Fn.IsSecretTable(tbl)
 end
 
 function Fn.SafeString(value, fallback)
+    local sv = getSecretSvc()
+    if sv then
+        return sv:SafeString(value, fallback)
+    end
     if type(value) == "nil" or Fn.IsSecret(value) or type(value) ~= "string" then
         return fallback
     end
@@ -186,6 +211,10 @@ function Fn.SafeString(value, fallback)
 end
 
 function Fn.SafeNumber(value, fallback)
+    local sv = getSecretSvc()
+    if sv then
+        return sv:ReadableNumber(value, fallback)
+    end
     if type(value) == "nil" or Fn.IsSecret(value) or type(value) ~= "number" then
         return fallback
     end
@@ -193,6 +222,10 @@ function Fn.SafeNumber(value, fallback)
 end
 
 function Fn.SafeBool(value)
+    local sv = getSecretSvc()
+    if sv then
+        return sv:ReadableBool(value, false)
+    end
     if type(value) == "nil" or Fn.IsSecret(value) then
         return false
     end
@@ -200,16 +233,17 @@ function Fn.SafeBool(value)
 end
 
 function Fn.SafeEquals(a, b)
+    local sv = getSecretSvc()
+    if sv then
+        return sv:SafeEquals(a, b)
+    end
     if type(a) == "nil" or type(b) == "nil" then
         return false
     end
     if Fn.IsSecret(a) or Fn.IsSecret(b) then
         return false
     end
-    local ok, eq = pcall(function()
-        return a == b
-    end)
-    return ok and eq == true
+    return a == b
 end
 
 function Fn.SafeUnitIsUnit(u1, u2)
@@ -326,13 +360,19 @@ function Fn.SafeUnitLevel(unit)
     return nil
 end
 
+local itemInfoCache = {}
+local itemInfoCacheCount = 0
+
 function Fn.SafeGetItemInfo(itemLink)
     if type(itemLink) == "nil" or Fn.IsSecret(itemLink) then
         return nil
     end
+    local cacheKey = (type(itemLink) == "string" or type(itemLink) == "number") and itemLink or nil
+    if cacheKey and itemInfoCache[cacheKey] then
+        return itemInfoCache[cacheKey]
+    end
     local cItem = _G.C_Item
-    local fn = (type(cItem) == "table" and type(cItem.GetItemInfo) == "function" and cItem.GetItemInfo)
-        or _G.GetItemInfo
+    local fn = type(cItem) == "table" and type(cItem.GetItemInfo) == "function" and cItem.GetItemInfo or nil
     if type(fn) ~= "function" then
         return nil
     end
@@ -340,13 +380,22 @@ function Fn.SafeGetItemInfo(itemLink)
     if not ok then
         return nil
     end
-    return {
+    local entry = {
         name = Fn.SafeString(r1),
         link = Fn.SafeString(r2),
         rarity = Fn.SafeNumber(r3),
         itemLevel = Fn.SafeNumber(r4),
         equipLoc = Fn.SafeString(r9),
     }
+    if cacheKey and entry.name then
+        if itemInfoCacheCount >= 256 then
+            itemInfoCache = {}
+            itemInfoCacheCount = 0
+        end
+        itemInfoCache[cacheKey] = entry
+        itemInfoCacheCount = itemInfoCacheCount + 1
+    end
+    return entry
 end
 
 function Fn.SafeGetTooltipUnit(tooltip)
@@ -397,6 +446,8 @@ function Fn.TooltipHasSecrets(tooltip)
     return false
 end
 
+local RESTRICTED_KEYS = { "Combat", "Encounter" }
+
 function Fn.IsRestrictedActive()
     local cra = _G.C_RestrictedActions
     if type(cra) ~= "table" or type(cra.IsAddOnRestrictionActive) ~= "function" then
@@ -406,8 +457,8 @@ function Fn.IsRestrictedActive()
     if type(types) ~= "table" then
         return false
     end
-    for _, key in pairs({ "Combat", "Encounter" }) do
-        local rType = types[key]
+    for i = 1, #RESTRICTED_KEYS do
+        local rType = types[RESTRICTED_KEYS[i]]
         if rType ~= nil then
             local ok, active = pcall(cra.IsAddOnRestrictionActive, rType)
             if ok and Fn.SafeBool(active) then

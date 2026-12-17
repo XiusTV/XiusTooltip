@@ -1,9 +1,9 @@
 --[[
     Xius Tooltip — Item Tooltip GearScore, iLvl & Quality Borders
-    Clean-room 16001 implementation with strict secret-value guards.
+    Clean-room implementation with strict secret-value guards.
 ]]
 
-local _, ns = ...
+local addonName, ns = ...
 
 local type = type
 local pairs = pairs
@@ -75,12 +75,6 @@ local function isEquippableSafe(link)
             return Fn.SafeBool(eq)
         end
     end
-    if type(_G.IsEquippableItem) == "function" then
-        local ok, eq = pcall(_G.IsEquippableItem, link)
-        if ok then
-            return Fn.SafeBool(eq)
-        end
-    end
     return false
 end
 
@@ -129,7 +123,13 @@ local function onItemTooltip(tooltip, data)
             sr, sg, sb,
             sr, sg, sb
         )
-        local _, playerClass = Fn.SafeUnitClass("player")
+        local core = _G.XiusCore
+        local _, playerClass
+        if type(core) == "table" and type(core.GetUnitClass) == "function" then
+            _, playerClass = core:GetUnitClass("player")
+        else
+            _, playerClass = Fn.SafeUnitClass("player")
+        end
         if playerClass == "HUNTER" and equipLoc then
             local hs = GS.GetItemHunterScore(score, equipLoc)
             if hs ~= score then
@@ -154,6 +154,12 @@ function Item.Init()
         return
     end
     Item.initialized = true
+
+    local core = _G.XiusCore
+    if type(core) == "table" and type(core.AddItemTooltipHandler) == "function" then
+        core:AddItemTooltipHandler("XiusTooltip", 100, onItemTooltip, { allowSecret = true, allowAnchorNone = true })
+        return
+    end
 
     local tdp = _G.TooltipDataProcessor
     local types = _G.Enum and _G.Enum.TooltipDataType
