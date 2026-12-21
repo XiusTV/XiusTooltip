@@ -1,10 +1,10 @@
 # Xius Tooltip
 
-> Classic unit and item tooltips with GearScore, average item level, talents, guild ranks, class/rarity borders, and docked bars.
+> Classic unit and item tooltips with Gear Rating, average item level, talents, guild ranks, class/rarity borders, and docked bars.
 
 ## Overview
 
-**Xius Tooltip** replaces default unit and item tooltips with a clean, classic dark tooltip tailored for **World of Warcraft: Forever**. See class-colored names and borders, player titles, guild names with full rank indices, Target of Target, dual-spec talents, GearScore, average item level, zone location, and docked health/power bars directly under `GameTooltip`.
+**Xius Tooltip** replaces default unit and item tooltips with a clean, classic dark tooltip tailored for **World of Warcraft: Forever**. See class-colored names and borders, player titles, guild names with full rank indices, Target of Target, dual-spec talents, Gear Rating, average item level, zone location, and docked health/power bars directly under `GameTooltip`.
 
 Settings live inside **Xius Core**. Open them with `/xtt`, `/xtooltip`, or `/xius tooltip`.
 
@@ -14,7 +14,7 @@ Settings live inside **Xius Core**. Open them with `/xtt`, `/xtooltip`, or `/xiu
 - **Unit identity & guild ranks** — Class-colored names and race/class text, player titles (`UnitPVPName`), `<Guild Name>` in classic green, and `RankName [Rank X]` rank format
 - **Target of Target (`Target:`)** — Shows who the hovered unit (including yourself) is targeting, highlighting `You` in bright yellow
 - **Talents & dual-spec** — Displays active and secondary specializations with tree point splits via a throttled, combat-safe inspect cache
-- **GearScore & average iLvl** — Calculates equipped player GearScore and average item level on unit tooltips, plus GearScore and item level on equippable item tooltips
+- **Gear Rating & average iLvl** — Calculates equipped player Gear Rating and average item level on unit tooltips, plus Gear Rating and item level on equippable item tooltips
 - **Zone / location** — Shows current zone or subzone for yourself and group members
 - **Docked health & power bars** — Green health bar and class-appropriate Mana/Rage/Energy/Focus bar directly beneath `GameTooltip` with optional `cur / max (pct%)` bar text
 - **Positioning & line wrapping** — Choose Default Corner, Follow Cursor, or a draggable Custom Anchor (`Move Tooltip`), with automatic wrapping at your configured max width

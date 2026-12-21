@@ -1,5 +1,5 @@
 --[[
-    Xius Tooltip — Item Tooltip GearScore, iLvl & Quality Borders
+    Xius Tooltip — Item Tooltip Gear Rating, iLvl & Quality Borders
     Clean-room implementation with strict secret-value guards.
 ]]
 
@@ -108,7 +108,7 @@ local function onItemTooltip(tooltip, data)
         Unit.ApplyTooltipChrome(tooltip, nil, nil, nil)
     end
 
-    if not db.showItemGearScore then
+    if not db.showItemGearRating then
         return
     end
     if not isEquippableSafe(link) then
@@ -118,7 +118,7 @@ local function onItemTooltip(tooltip, data)
     local score, ilvl, sr, sg, sb, equipLoc = GS.GetItemScoreFromInfo(info, link)
     if score and score > 0 then
         tooltip:AddDoubleLine(
-            "GearScore: " .. score,
+            "Gear Rating: " .. score,
             "(iLvl: " .. (ilvl or 0) .. ")",
             sr, sg, sb,
             sr, sg, sb
@@ -131,9 +131,9 @@ local function onItemTooltip(tooltip, data)
             _, playerClass = Fn.SafeUnitClass("player")
         end
         if playerClass == "HUNTER" and equipLoc then
-            local hs = GS.GetItemHunterScore(score, equipLoc)
+            local hs = GS.GetItemHunterRating(score, equipLoc)
             if hs ~= score then
-                tooltip:AddDoubleLine("HunterScore:", tostring(hs), 0.67, 0.83, 0.45, 0.67, 0.83, 0.45)
+                tooltip:AddDoubleLine("Hunter Rating:", tostring(hs), 0.67, 0.83, 0.45, 0.67, 0.83, 0.45)
             end
         end
     elseif (info.itemLevel or 0) > 1 then

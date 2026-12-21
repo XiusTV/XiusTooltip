@@ -1150,8 +1150,8 @@ local function renderUnitTooltip(tooltip, data)
             end
         end
 
-        -- Player GearScore & Average iLvl
-        if db.showGearScore then
+        -- Player Gear Rating & Average iLvl
+        if db.showGearRating then
             if not Fn.SafeUnitIsUnit(unit, "player") then
                 GS.RequestInspect(unit, 10)
             end
@@ -1160,7 +1160,7 @@ local function renderUnitTooltip(tooltip, data)
             end)
             if gs and gs > 0 then
                 tooltip:AddDoubleLine(
-                    "GearScore: " .. gs,
+                    "Gear Rating: " .. gs,
                     "(iLvl: " .. avgILvl .. ")",
                     gr, gg, gb,
                     gr, gg, gb

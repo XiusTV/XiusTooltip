@@ -1,5 +1,5 @@
 --[[
-    Xius Tooltip — GearScore, Average iLvl, Talents & Throttled Inspect Engine
+    Xius Tooltip — Gear Rating, Average iLvl, Talents & Throttled Inspect Engine
     Clean-room implementation with strict secret-value guards.
 ]]
 
@@ -152,7 +152,7 @@ function GS.RequestItemDataByID(itemID)
 end
 
 ---------------------------------------------------------------------------
--- Item & Player GearScore Calculations
+-- Item & Player Gear Rating Calculations
 ---------------------------------------------------------------------------
 
 function GS.GetScoreColor(score)
@@ -252,7 +252,7 @@ function GS.GetItemScore(itemLink)
     return GS.GetItemScoreFromInfo(info, itemLink)
 end
 
-function GS.GetItemHunterScore(baseScore, equipLoc)
+function GS.GetItemHunterRating(baseScore, equipLoc)
     if not baseScore or baseScore <= 0 or not equipLoc then
         return baseScore or 0
     end

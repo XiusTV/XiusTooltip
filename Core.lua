@@ -32,7 +32,7 @@ local Fn = ns.Fn
 
 Const.ADDON = addonName
 Const.TITLE = "Xius Tooltip"
-Const.VERSION = "1.1.0"
+Const.VERSION = "1.2.0"
 Const.PREFIX = "|cffFFD100Xius Tooltip:|r "
 Const.WHITE = "Interface\\Buttons\\WHITE8X8"
 Const.BAR_TEXTURE = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
@@ -61,7 +61,7 @@ Const.DEFAULTS = {
     showGuildRank = true,
     showTargetOfTarget = true,
     showTalents = true,
-    showGearScore = true,
+    showGearRating = true,
     showZone = true,
 
     -- Positioning & layout
@@ -70,7 +70,7 @@ Const.DEFAULTS = {
     maxTooltipWidth = 340,
 
     -- Item tooltip content & borders
-    showItemGearScore = true,
+    showItemGearRating = true,
     itemQualityBorder = true,
 
     -- Borders & docked bars
@@ -89,17 +89,12 @@ State.moverUnlocked = false
 ---------------------------------------------------------------------------
 
 function Fn.IsForeverClient()
+    if _G.XiusCore and type(_G.XiusCore.IsForeverClient) == "function" then
+        return _G.XiusCore:IsForeverClient()
+    end
     local proj = _G.WOW_PROJECT_ID
-    if proj == 18 then
-        return true
-    end
-    if type(_G.GetBuildInfo) == "function" then
-        local ok, _, _, _, iface = pcall(_G.GetBuildInfo)
-        if ok and type(iface) == "number" and iface >= 16000 and iface < 20000 then
-            return true
-        end
-    end
-    return false
+    local camelot = _G.WOW_PROJECT_CAMELOT
+    return proj ~= nil and camelot ~= nil and proj == camelot
 end
 
 function Fn.IsClassicFamily()

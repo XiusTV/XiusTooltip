@@ -146,12 +146,12 @@ local function BuildContentTab(api, db)
         Apply()
     end, "Displays active and secondary specializations with tree point splits via throttled inspect.")
 
-    api:AddCheckbox("Show player GearScore & average iLvl", function()
-        return db.showGearScore ~= false
+    api:AddCheckbox("Show player Gear Rating & average iLvl", function()
+        return db.showGearRating ~= false
     end, function(value)
-        db.showGearScore = value and true or false
+        db.showGearRating = value and true or false
         Apply()
-    end, "Displays total GearScore and average equipped item level for inspected players and yourself.")
+    end, "Displays total Gear Rating and average equipped item level for inspected players and yourself.")
 
     api:AddCheckbox("Show zone / location", function()
         return db.showZone ~= false
@@ -161,12 +161,12 @@ local function BuildContentTab(api, db)
     end, "Shows the current zone for yourself and group members when available.")
 
     api:AddSection("Item Tooltips")
-    api:AddCheckbox("Show item GearScore & iLvl", function()
-        return db.showItemGearScore ~= false
+    api:AddCheckbox("Show item Gear Rating & iLvl", function()
+        return db.showItemGearRating ~= false
     end, function(value)
-        db.showItemGearScore = value and true or false
+        db.showItemGearRating = value and true or false
         Apply()
-    end, "Adds GearScore and item level to equippable item tooltips (plus HunterScore for Hunters).")
+    end, "Adds Gear Rating and item level to equippable item tooltips (plus Hunter Rating for Hunters).")
 
     api:AddCheckbox("Item quality colored border", function()
         return db.itemQualityBorder ~= false
