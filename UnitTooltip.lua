@@ -451,17 +451,17 @@ local function updateBarText(bar, unit, curVal, maxVal, showText, isPower, power
         local curve = _G.CurveConstants and _G.CurveConstants.ScaleTo100
         if not isPower and type(_G.UnitHealthPercent) == "function" then
             local okP, p = pcall(_G.UnitHealthPercent, unit, true, curve)
-            if okP and p ~= nil then
+            if okP and p then
                 pctVal = p
             end
         elseif isPower and type(_G.UnitPowerPercent) == "function" then
             local okP, p = pcall(_G.UnitPowerPercent, unit, powerType, true, curve)
-            if okP and p ~= nil then
+            if okP and p then
                 pctVal = p
             end
         end
         local okText = false
-        if pctVal ~= nil then
+        if pctVal then
             okText = pcall(bar.Text.SetFormattedText, bar.Text, "%s / %s (%d%%)", curDisp, maxDisp, pctVal)
         end
         if not okText then

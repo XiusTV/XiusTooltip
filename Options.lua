@@ -392,10 +392,11 @@ end
 
 local waiter = CreateFrame("Frame")
 waiter:RegisterEvent("ADDON_LOADED")
-waiter:SetScript("OnEvent", function(_, _, name)
+waiter:SetScript("OnEvent", function(self, _, name)
     if name == "XiusCore" or name == addonName then
         if CoreLoaded() then
             Options.Setup()
+            self:UnregisterEvent("ADDON_LOADED")
         end
     end
 end)

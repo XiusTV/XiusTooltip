@@ -141,6 +141,7 @@ local function getSecretSvc()
     return cached
 end
 
+---@secret-guard value is-secret
 function Fn.IsSecret(value)
     local sv = getSecretSvc()
     if sv then
@@ -166,6 +167,7 @@ function Fn.IsSecret(value)
     return false
 end
 
+---@secret-guard tbl is-secret
 function Fn.IsSecretTable(tbl)
     local sv = getSecretSvc()
     if sv then
@@ -256,7 +258,7 @@ function Fn.SafeUnitIsUnit(u1, u2)
         end
     end
     local ok, same = pcall(_G.UnitIsUnit, u1, u2)
-    if not ok or Fn.IsSecret(same) then
+    if not ok or not canaccessvalue(same) then
         return false
     end
     return same == true
@@ -760,5 +762,9 @@ bootFrame:SetScript("OnEvent", function(_, event, arg1)
             ns.Options.Setup()
         end
         Fn.ApplyLive()
+        bootFrame:UnregisterEvent("PLAYER_LOGIN")
+        if State.loaded and State.coreRegistered then
+            bootFrame:UnregisterEvent("ADDON_LOADED")
+        end
     end
 end)

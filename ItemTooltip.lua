@@ -158,22 +158,21 @@ function Item.Init()
     local core = _G.XiusCore
     if type(core) == "table" and type(core.AddItemTooltipHandler) == "function" then
         core:AddItemTooltipHandler("XiusTooltip", 100, onItemTooltip, { allowSecret = true, allowAnchorNone = true })
-        return
-    end
-
-    local tdp = _G.TooltipDataProcessor
-    local types = _G.Enum and _G.Enum.TooltipDataType
-    if type(tdp) == "table" and type(tdp.AddTooltipPostCall) == "function" and type(types) == "table" and types.Item then
-        tdp.AddTooltipPostCall(types.Item, function(tooltip, data)
-            onItemTooltip(tooltip, data)
-        end)
     else
-        for _, tipName in pairs({ "GameTooltip", "ItemRefTooltip" }) do
-            local tip = _G[tipName]
-            if type(tip) == "table" and type(tip.HasScript) == "function" and tip:HasScript("OnTooltipSetItem") then
-                tip:HookScript("OnTooltipSetItem", function(self)
-                    onItemTooltip(self, nil)
-                end)
+        local tdp = _G.TooltipDataProcessor
+        local types = _G.Enum and _G.Enum.TooltipDataType
+        if type(tdp) == "table" and type(tdp.AddTooltipPostCall) == "function" and type(types) == "table" and types.Item then
+            tdp.AddTooltipPostCall(types.Item, function(tooltip, data)
+                onItemTooltip(tooltip, data)
+            end)
+        else
+            for _, tipName in pairs({ "GameTooltip", "ItemRefTooltip" }) do
+                local tip = _G[tipName]
+                if type(tip) == "table" and type(tip.HasScript) == "function" and tip:HasScript("OnTooltipSetItem") then
+                    tip:HookScript("OnTooltipSetItem", function(self)
+                        onItemTooltip(self, nil)
+                    end)
+                end
             end
         end
     end

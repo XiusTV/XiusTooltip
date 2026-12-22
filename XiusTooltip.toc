@@ -2,7 +2,7 @@
 ## Title: |cffFFD100Xius|r Tooltip
 ## Notes: Unit and item tooltips with Gear Rating, average iLvl, talents, guild ranks, classic dark styling, class/quality borders, and docked bars. Type /xtt or /xtooltip
 ## Author: Xius
-## Version: 1.2.0
+## Version: 1.2.1
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: XiusTooltipDB

@@ -147,6 +147,19 @@ function GS.RequestItemDataByID(itemID)
     if prev and now >= prev and (now - prev) < ITEM_REQ_COOLDOWN then
         return
     end
+    GS.itemReqCount = (GS.itemReqCount or 0) + (prev == nil and 1 or 0)
+    if GS.itemReqCount > 256 then
+        for k, t in pairs(GS.itemReqTimes) do
+            if (now - t) >= ITEM_REQ_COOLDOWN then
+                GS.itemReqTimes[k] = nil
+                GS.itemReqCount = GS.itemReqCount - 1
+            end
+        end
+        if GS.itemReqCount > 256 then
+            wipe(GS.itemReqTimes)
+            GS.itemReqCount = 1
+        end
+    end
     GS.itemReqTimes[itemID] = now
     pcall(reqFn, itemID)
 end
@@ -1085,11 +1098,13 @@ function GS.Init()
         elseif event == "PLAYER_REGEN_ENABLED" then
             processQueue()
         elseif event == "UPDATE_MOUSEOVER_UNIT" then
-            if Fn.SafeUnitExists("mouseover") and Fn.SafeUnitIsPlayer("mouseover") then
+            local db = Fn.EnsureDB()
+            if db.enabled and (db.showGearRating or db.showTalents) and Fn.SafeUnitExists("mouseover") and Fn.SafeUnitIsPlayer("mouseover") then
                 GS.RequestInspect("mouseover", 10)
             end
         elseif event == "PLAYER_TARGET_CHANGED" then
-            if Fn.SafeUnitExists("target") and Fn.SafeUnitIsPlayer("target") then
+            local db = Fn.EnsureDB()
+            if db.enabled and (db.showGearRating or db.showTalents) and Fn.SafeUnitExists("target") and Fn.SafeUnitIsPlayer("target") then
                 GS.RequestInspect("target", 5)
             end
         end
