@@ -24,6 +24,7 @@ ns.Fn = ns.Fn or {}
 ns.GS = ns.GS or {}
 ns.Unit = ns.Unit or {}
 ns.Item = ns.Item or {}
+ns.Disenchant = ns.Disenchant or {}
 ns.Options = ns.Options or {}
 
 local Const = ns.Const
@@ -32,7 +33,7 @@ local Fn = ns.Fn
 
 Const.ADDON = addonName
 Const.TITLE = "Xius Tooltip"
-Const.VERSION = "1.2.0"
+Const.VERSION = "1.2.2"
 Const.PREFIX = "|cffFFD100Xius Tooltip:|r "
 Const.WHITE = "Interface\\Buttons\\WHITE8X8"
 Const.BAR_TEXTURE = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
@@ -72,6 +73,8 @@ Const.DEFAULTS = {
     -- Item tooltip content & borders
     showItemGearRating = true,
     itemQualityBorder = true,
+    showDisenchantValue = true,
+    disenchantDisplayMode = "ALWAYS", -- "ALWAYS" | "SHIFT" | "ALT" | "CTRL"
 
     -- Borders & docked bars
     classColorBorder = true,
@@ -601,10 +604,22 @@ function Fn.EnsureDB()
     db.hideInCombat = nil
     db.detailedGuildRank = nil
     db.wordWrapLongLines = nil
+    -- Migrate legacy XiusCore QoL disenchant setting once if unset in XiusTooltipDB
+    if db.showDisenchantValue == nil then
+        local coreDB = _G.XiusCoreDB
+        if type(coreDB) == "table" and not Fn.IsSecretTable(coreDB) and type(coreDB.qol) == "table" and not Fn.IsSecretTable(coreDB.qol) then
+            if coreDB.qol.disenchantValue ~= nil then
+                db.showDisenchantValue = coreDB.qol.disenchantValue ~= false
+            end
+        end
+    end
     for k, v in pairs(Const.DEFAULTS) do
         if db[k] == nil then
             db[k] = copyDefault(v)
         end
+    end
+    if db.disenchantDisplayMode ~= "ALWAYS" and db.disenchantDisplayMode ~= "SHIFT" and db.disenchantDisplayMode ~= "ALT" and db.disenchantDisplayMode ~= "CTRL" then
+        db.disenchantDisplayMode = "ALWAYS"
     end
     if db.anchorMode ~= "DEFAULT" and db.anchorMode ~= "CURSOR" and db.anchorMode ~= "CUSTOM" then
         db.anchorMode = "DEFAULT"
@@ -738,6 +753,9 @@ bootFrame:SetScript("OnEvent", function(_, event, arg1)
             end
             if ns.Item and ns.Item.Init then
                 ns.Item.Init()
+            end
+            if ns.Disenchant and ns.Disenchant.Init then
+                ns.Disenchant.Init()
             end
             if ns.Options and ns.Options.OnLoaded then
                 ns.Options.OnLoaded()

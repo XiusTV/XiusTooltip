@@ -343,14 +343,19 @@ local function createFlatBar(name, parent)
     local textOverlay = CreateFrame("Frame", nil, bar)
     textOverlay:SetAllPoints(bar)
     textOverlay:SetFrameLevel((bar:GetFrameLevel() or 1) + 2)
+    if type(textOverlay.SetClipsChildren) == "function" then
+        textOverlay:SetClipsChildren(true)
+    end
     bar.textOverlay = textOverlay
 
     local text = textOverlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     local fontPath = text:GetFont()
     text:SetFont(fontPath or "Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
     text:SetTextColor(1, 1, 1, 1)
-    text:SetPoint("CENTER", textOverlay, "CENTER", 0, 0)
+    text:SetPoint("LEFT", textOverlay, "LEFT", 4, 0)
+    text:SetPoint("RIGHT", textOverlay, "RIGHT", -4, 0)
     text:SetJustifyH("CENTER")
+    text:SetWordWrap(false)
     text:SetText("")
     text:Hide()
     bar.Text = text
@@ -404,6 +409,88 @@ local function clearBottomPadding(tooltip)
     elseif type(tooltip.SetPadding) == "function" then
         pcall(tooltip.SetPadding, tooltip, 0, 0, 0, 0)
     end
+end
+
+-- NineSlice tooltip art extends a few pixels past GameTooltip's BOTTOM.
+-- Keep docked bars below that visual edge so they do not cover the border.
+local BAR_EDGE_GAP = 8
+local BAR_STACK_GAP = 2
+local BAR_TEXT_PAD = 12
+
+local function safeFrameWidth(frame)
+    if type(frame) ~= "table" or type(frame.GetWidth) ~= "function" then
+        return nil
+    end
+    local ok, width = pcall(frame.GetWidth, frame)
+    if not ok then
+        return nil
+    end
+    return Fn.SafeNumber(width)
+end
+
+local function getBarTextWidth(bar)
+    if not bar or not bar.Text or type(bar.Text.IsShown) ~= "function" then
+        return 0
+    end
+    local okS, shown = pcall(bar.Text.IsShown, bar.Text)
+    if not okS or Fn.IsSecret(shown) or not shown then
+        return 0
+    end
+    local widthFn = bar.Text.GetUnboundedStringWidth or bar.Text.GetStringWidth
+    if type(widthFn) ~= "function" then
+        return 0
+    end
+    local okW, width = pcall(widthFn, bar.Text)
+    if not okW then
+        return 0
+    end
+    return Fn.SafeNumber(width, 0) or 0
+end
+
+local function clearBarMinWidth(tooltip)
+    if not Unit.barMinWidthApplied then
+        return
+    end
+    local restore = Unit.prevMinWidth or 0
+    Unit.barMinWidthApplied = nil
+    Unit.prevMinWidth = nil
+    if Fn.IsSecretTable(tooltip) or type(tooltip.SetMinimumWidth) ~= "function" then
+        return
+    end
+    pcall(tooltip.SetMinimumWidth, tooltip, restore, false)
+end
+
+local function fitTooltipToBarText(tooltip, hpBar, pwBar)
+    local db = Fn.EnsureDB()
+    if not db.enabled or not db.showBarText then
+        return
+    end
+    if Fn.IsSecretTable(tooltip) or Fn.TooltipHasSecrets(tooltip) then
+        return
+    end
+    local textW = max(getBarTextWidth(hpBar), getBarTextWidth(pwBar))
+    if textW <= 0 then
+        return
+    end
+    local need = textW + BAR_TEXT_PAD
+    local tipW = safeFrameWidth(tooltip)
+    if not tipW or need <= tipW + 0.5 then
+        return
+    end
+    if type(tooltip.SetMinimumWidth) ~= "function" then
+        return
+    end
+    if not Unit.barMinWidthApplied then
+        local prev = 0
+        if type(tooltip.GetMinimumWidth) == "function" then
+            local okM, minW = pcall(tooltip.GetMinimumWidth, tooltip)
+            prev = (okM and Fn.SafeNumber(minW, 0)) or 0
+        end
+        Unit.prevMinWidth = prev
+        Unit.barMinWidthApplied = true
+    end
+    pcall(tooltip.SetMinimumWidth, tooltip, need, true)
+    pcall(tooltip.Show, tooltip)
 end
 
 local function formatWithCommas(n)
@@ -519,7 +606,7 @@ local function updateDockedBars(unit)
     end
 
     local barH = db.showBarText and 14 or 8
-    local anchorY = -2
+    local anchorY = -BAR_EDGE_GAP
 
     if db.showHealthBar then
         local okMax, maxHP = pcall(_G.UnitHealthMax, unit)
@@ -545,7 +632,7 @@ local function updateDockedBars(unit)
         if not hpBar:IsShown() then
             hpBar:Show()
         end
-        anchorY = anchorY - barH - 2
+        anchorY = anchorY - barH - BAR_STACK_GAP
     else
         hpBar:Hide()
     end
@@ -587,6 +674,8 @@ local function updateDockedBars(unit)
     else
         pwBar:Hide()
     end
+
+    fitTooltipToBarText(gt, hpBar, pwBar)
 end
 
 local function stopBarTicker()
@@ -1436,8 +1525,8 @@ local function onSetDefaultAnchor(tooltip, parent)
     if db.showHealthBar or db.showPowerBar then
         local barBump = 0
         local barH = db.showBarText and 14 or 8
-        if db.showHealthBar then barBump = barBump + barH + 3 end
-        if db.showPowerBar then barBump = barBump + barH + 3 end
+        if db.showHealthBar then barBump = barBump + barH + BAR_EDGE_GAP end
+        if db.showPowerBar then barBump = barBump + barH + BAR_STACK_GAP end
         local offX = _G.CONTAINER_OFFSET_X or 0
         local offY = _G.CONTAINER_OFFSET_Y or 0
         pcall(tooltip.ClearAllPoints, tooltip)
@@ -1529,6 +1618,7 @@ function Unit.Init()
 
     gt:HookScript("OnTooltipCleared", function(tooltip)
         clearBottomPadding(tooltip)
+        clearBarMinWidth(tooltip)
         Unit.ResetWrappedLines(tooltip)
         Unit.ResetTooltipChrome(tooltip)
         stopBarTicker()
@@ -1536,6 +1626,7 @@ function Unit.Init()
 
     gt:HookScript("OnHide", function(tooltip)
         clearBottomPadding(tooltip)
+        clearBarMinWidth(tooltip)
         Unit.ResetWrappedLines(tooltip)
         Unit.ResetTooltipChrome(tooltip)
         stopBarTicker()

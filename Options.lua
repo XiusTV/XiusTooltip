@@ -29,6 +29,13 @@ local ANCHOR_ITEMS = {
     { value = "CUSTOM", text = "Custom Anchor" },
 }
 
+local DISENCHANT_DISPLAY_ITEMS = {
+    { value = "ALWAYS", text = "Always On" },
+    { value = "SHIFT", text = "Hold Shift" },
+    { value = "ALT", text = "Hold Alt" },
+    { value = "CTRL", text = "Hold Ctrl" },
+}
+
 local fallbackFrame
 
 local function DB()
@@ -174,6 +181,20 @@ local function BuildContentTab(api, db)
         db.itemQualityBorder = value and true or false
         Apply()
     end, "Tints the item tooltip border to match item rarity (Poor grey through Legendary orange).")
+
+    api:AddCheckbox("Show disenchant value on item tooltips", function()
+        return db.showDisenchantValue ~= false
+    end, function(value)
+        db.showDisenchantValue = value and true or false
+        Apply()
+    end, "Displays expected disenchant value and material breakdown on eligible equipment tooltips.")
+
+    api:AddDropdown("Disenchant Value Display", DISENCHANT_DISPLAY_ITEMS, function()
+        return db.disenchantDisplayMode or "ALWAYS"
+    end, function(value)
+        db.disenchantDisplayMode = value
+        Apply()
+    end, "Choose whether the disenchant material breakdown is Always On or shown only while holding Shift, Alt, or Ctrl.")
 end
 
 local function BuildBarsTab(api, db)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.2
+
+### Added
+- Disenchant value and material breakdown on eligible equipment tooltips, with Always On or Shift / Alt / Ctrl display.
+
+### Fixed
+- Docked health and power bars no longer cover the tooltip border, and bar values no longer spill past short unit tooltips.
+
 ## 1.2.0
 
 ### Changed
