@@ -624,9 +624,11 @@ local function updateDockedBars(unit)
                 hpBar.textOverlay:SetFrameLevel((hpBar:GetFrameLevel() or 1) + 2)
             end
         end
-        if okMax and okCur and maxHP ~= nil and curHP ~= nil then
-            pcall(hpBar.SetMinMaxValues, hpBar, 0, maxHP)
-            pcall(hpBar.SetValue, hpBar, curHP)
+        local safeMaxHP = okMax and Fn.SafeNumber(maxHP) or nil
+        local safeCurHP = okCur and Fn.SafeNumber(curHP) or nil
+        if safeMaxHP ~= nil and safeCurHP ~= nil then
+            pcall(hpBar.SetMinMaxValues, hpBar, 0, safeMaxHP)
+            pcall(hpBar.SetValue, hpBar, safeCurHP)
         end
         updateBarText(hpBar, unit, curHP, maxHP, db.showBarText, false, nil)
         if not hpBar:IsShown() then
@@ -660,9 +662,13 @@ local function updateDockedBars(unit)
                 pwBar:SetStatusBarColor(pr, pg, pb)
                 pwBar._xttPR, pwBar._xttPG, pwBar._xttPB = pr, pg, pb
             end
-            pcall(pwBar.SetMinMaxValues, pwBar, 0, maxP)
-            if okCurP and curP ~= nil then
-                pcall(pwBar.SetValue, pwBar, curP)
+            local safeMaxP = okMaxP and Fn.SafeNumber(maxP) or nil
+            local safeCurP = okCurP and Fn.SafeNumber(curP) or nil
+            if safeMaxP ~= nil then
+                pcall(pwBar.SetMinMaxValues, pwBar, 0, safeMaxP)
+            end
+            if safeCurP ~= nil then
+                pcall(pwBar.SetValue, pwBar, safeCurP)
             end
             updateBarText(pwBar, unit, curP, maxP, db.showBarText, true, pNum)
             if not pwBar:IsShown() then
@@ -724,6 +730,99 @@ end
 ---------------------------------------------------------------------------
 -- Unit Resolution & Formatting Helpers
 ---------------------------------------------------------------------------
+
+function Unit.KillsToLevel(unit)
+    if not unit or Fn.SafeUnitIsPlayer(unit) then
+        return nil
+    end
+    if type(_G.UnitCanAttack) == "function" then
+        local ok, can = pcall(_G.UnitCanAttack, "player", unit)
+        if ok and not can then
+            return nil
+        end
+    end
+    local level = Fn.SafeUnitLevel("player")
+    local maxLevel = 60
+    if type(_G.GetMaxPlayerLevel) == "function" then
+        local okMax, valMax = pcall(_G.GetMaxPlayerLevel)
+        if okMax and type(valMax) == "number" and valMax > 0 then
+            maxLevel = valMax
+        end
+    end
+    if not level or level <= 0 or level >= maxLevel then
+        return nil
+    end
+    local xpNow = Fn.SafeNumber and Fn.SafeNumber(_G.UnitXP and _G.UnitXP("player")) or (_G.UnitXP and _G.UnitXP("player"))
+    local xpMax = Fn.SafeNumber and Fn.SafeNumber(_G.UnitXPMax and _G.UnitXPMax("player")) or (_G.UnitXPMax and _G.UnitXPMax("player"))
+    if type(xpNow) ~= "number" or type(xpMax) ~= "number" or xpMax <= 0 or xpMax <= xpNow then
+        return nil
+    end
+    local mob = Fn.SafeUnitLevel(unit)
+    if not mob or mob <= 0 then
+        return nil
+    end
+    if type(_G.UnitIsTrivial) == "function" then
+        local okT, trivial = pcall(_G.UnitIsTrivial, unit)
+        if okT and trivial == true then
+            return nil
+        end
+    end
+    if type(_G.GetQuestDifficultyColor) == "function" then
+        local okC, color = pcall(_G.GetQuestDifficultyColor, mob)
+        if okC and type(color) == "table" then
+            if color.font == "QuestDifficulty_Trivial" then
+                return nil
+            end
+            local trivial = type(_G.QuestDifficultyColors) == "table" and _G.QuestDifficultyColors["trivial"] or nil
+            local tr = (type(trivial) == "table" and type(trivial.r) == "number") and trivial.r or 0.5
+            local tg = (type(trivial) == "table" and type(trivial.g) == "number") and trivial.g or 0.5
+            local tb = (type(trivial) == "table" and type(trivial.b) == "number") and trivial.b or 0.5
+            if type(color.r) == "number" and type(color.g) == "number" and type(color.b) == "number" then
+                if math.abs(color.r - tr) < 0.01 and math.abs(color.g - tg) < 0.01 and math.abs(color.b - tb) < 0.01 then
+                    return nil
+                end
+            end
+        end
+    end
+    local name = Fn.SafeUnitName(unit)
+    local samples = _G.XiusTrackerKillXP
+    local per = (type(samples) == "table" and type(name) == "string") and samples[name] or nil
+    if type(per) ~= "number" or per <= 0 then
+        per = level * 5 + 45
+        if mob >= level then
+            per = per * (1 + 0.05 * math.min(mob - level, 4))
+        else
+            per = per * math.max(0.1, 1 - (level - mob) * 0.1)
+        end
+        local class
+        if type(_G.UnitClassification) == "function" then
+            local ok, value = pcall(_G.UnitClassification, unit)
+            class = ok and value or nil
+        end
+        if class == "elite" or class == "rareelite" or class == "worldboss" then
+            per = per * 2
+        end
+        per = math.max(1, floor(per + 0.5))
+    end
+    if type(per) ~= "number" or per <= 0 then
+        return nil
+    end
+    local left = xpMax - xpNow
+    local rested = 0
+    if type(_G.GetXPExhaustion) == "function" then
+        local ok, value = pcall(_G.GetXPExhaustion)
+        if ok and type(value) == "number" then
+            rested = value
+        end
+    end
+    if rested > 0 and rested * 2 >= left then
+        return math.ceil(left / (per * 2))
+    end
+    if rested > 0 then
+        return math.ceil(rested / per) + math.ceil((left - rested * 2) / per)
+    end
+    return math.ceil(left / per)
+end
 
 local function resolveUnitFromTooltip(tooltip, data)
     local guid = nil
@@ -932,61 +1031,226 @@ local function resolveGroupTokenFor(unit, guid)
     return nil
 end
 
-local function resolvePlayerZone(unit, guid)
-    if Fn.SafeUnitIsUnit(unit, "player") then
-        local core = _G.XiusCore
-        local zb = type(core) == "table" and type(core.UseService) == "function" and core:UseService("ZoneBus")
-        if zb and type(zb.Get) == "function" then
-            local z = zb:Get()
-            if type(z) == "table" then
-                local sub = Fn.SafeString(z.subZone)
-                if sub and sub ~= "" then
-                    return sub
-                end
-                local real = Fn.SafeString(z.realZone)
-                if real and real ~= "" then
-                    return real
-                end
+Unit.CONTINENT_ZONE_NAMES = {
+    ["Kalimdor"] = true,
+    ["Eastern Kingdoms"] = true,
+    ["Azeroth"] = true,
+    ["Outland"] = true,
+    ["Northrend"] = true,
+}
+
+local function isContinentOrWorldZone(zoneName, mapType)
+    if mapType ~= nil then
+        local uiMapType = _G.Enum and _G.Enum.UIMapType
+        if type(uiMapType) == "table" then
+            if mapType == uiMapType.Continent or mapType == uiMapType.World or mapType == uiMapType.Cosmic then
+                return true
+            end
+        elseif mapType <= 2 then
+            return true
+        end
+    end
+    if type(zoneName) == "string" and Unit.CONTINENT_ZONE_NAMES[zoneName] then
+        return true
+    end
+    return false
+end
+
+local function getLocalPlayerZone(inInstance)
+    if inInstance then
+        if type(_G.GetInstanceInfo) == "function" then
+            local okI, instName = pcall(_G.GetInstanceInfo)
+            instName = okI and Fn.SafeString(instName)
+            if instName and instName ~= "" and not isContinentOrWorldZone(instName, nil) then
+                return instName
             end
         end
-        local sub = type(_G.GetSubZoneText) == "function" and Fn.SafeString(_G.GetSubZoneText())
-        local real = type(_G.GetRealZoneText) == "function" and Fn.SafeString(_G.GetRealZoneText())
-        if sub and sub ~= "" then
-            return sub
+    end
+    local real = type(_G.GetRealZoneText) == "function" and Fn.SafeString(_G.GetRealZoneText())
+    if real and real ~= "" and not isContinentOrWorldZone(real, nil) then
+        return real
+    end
+    local sub = type(_G.GetSubZoneText) == "function" and Fn.SafeString(_G.GetSubZoneText())
+    if sub and sub ~= "" and not isContinentOrWorldZone(sub, nil) then
+        return sub
+    end
+    local zone = type(_G.GetZoneText) == "function" and Fn.SafeString(_G.GetZoneText())
+    if zone and zone ~= "" then
+        return zone
+    end
+    if real and real ~= "" then
+        return real
+    end
+    if sub and sub ~= "" then
+        return sub
+    end
+    return nil
+end
+
+local function getRaidRosterZone(unit, tok)
+    if type(_G.GetRaidRosterInfo) ~= "function" then
+        return nil
+    end
+    local raidIdx = nil
+    if type(_G.UnitInRaid) == "function" then
+        local okR, idx = pcall(_G.UnitInRaid, unit)
+        raidIdx = okR and Fn.SafeNumber(idx)
+    end
+    if (not raidIdx or raidIdx <= 0) and type(tok) == "string" then
+        raidIdx = tonumber(match(tok, "^raid(%d+)$"))
+    end
+    if not raidIdx or raidIdx <= 0 then
+        return nil
+    end
+    local okInfo, _, _, _, _, _, _, zone = pcall(_G.GetRaidRosterInfo, raidIdx)
+    if not okInfo then
+        return nil
+    end
+    local safeZone = Fn.SafeString(zone)
+    if safeZone and safeZone ~= "" then
+        return safeZone
+    end
+    return nil
+end
+
+local function getGuildRosterZone(unit, guid)
+    if type(_G.IsInGuild) ~= "function" or not _G.IsInGuild() then
+        return nil
+    end
+    if type(_G.GetNumGuildMembers) ~= "function" or type(_G.GetGuildRosterInfo) ~= "function" then
+        return nil
+    end
+    local okNum, total = pcall(_G.GetNumGuildMembers)
+    total = okNum and Fn.SafeNumber(total)
+    if not total or total <= 0 then
+        return nil
+    end
+    local unitName = nil
+    if type(_G.UnitName) == "function" then
+        local okN, n = pcall(_G.UnitName, unit)
+        unitName = okN and Fn.SafeString(n)
+    end
+    for i = 1, total do
+        local okG, fullName, _, _, _, zone, _, _, _, _, _, _, _, _, _, _, _, memberGUID = pcall(_G.GetGuildRosterInfo, i)
+        if okG then
+            local matched = false
+            if guid and Fn.SafeEquals(Fn.SafeString(memberGUID), guid) then
+                matched = true
+            elseif unitName and unitName ~= "" then
+                local gName = Fn.SafeString(fullName)
+                if gName then
+                    local shortName = match(gName, "^([^%-]+)") or gName
+                    if shortName == unitName or gName == unitName then
+                        matched = true
+                    end
+                end
+            end
+            if matched then
+                local safeZone = Fn.SafeString(zone)
+                if safeZone and safeZone ~= "" then
+                    return safeZone
+                end
+                return nil
+            end
         end
-        if real and real ~= "" then
-            return real
-        end
-        return nil
     end
-    if Fn.IsRestrictedActive() then
-        return nil
-    end
-    local tok = resolveGroupTokenFor(unit, guid)
-    if not tok then
-        return nil
-    end
+    return nil
+end
+
+local function getMapZoneForToken(tok)
     local cMap = _G.C_Map
     if type(cMap) ~= "table" or type(cMap.GetBestMapForUnit) ~= "function" or type(cMap.GetMapInfo) ~= "function" then
-        return nil
+        return nil, false
     end
     local okId, mapID = pcall(cMap.GetBestMapForUnit, tok)
     mapID = okId and Fn.SafeNumber(mapID)
     if not mapID or mapID <= 0 then
-        return nil
+        return nil, false
     end
-    if Unit.mapZoneCache[mapID] then
-        return Unit.mapZoneCache[mapID]
+    local cached = Unit.mapZoneCache[mapID]
+    if type(cached) == "table" then
+        return cached.name, cached.isBroad
     end
     local okInfo, info = pcall(cMap.GetMapInfo, mapID)
     if okInfo and not Fn.IsSecretTable(info) then
         local zName = Fn.SafeString(info.name)
+        local mapType = Fn.SafeNumber(info.mapType)
         if zName and zName ~= "" then
-            Unit.mapZoneCache[mapID] = zName
-            return zName
+            local isBroad = isContinentOrWorldZone(zName, mapType)
+            Unit.mapZoneCache[mapID] = { name = zName, isBroad = isBroad }
+            return zName, isBroad
         end
     end
-    return nil
+    return nil, false
+end
+
+local function resolvePlayerZone(unit, guid)
+    local inInstance = false
+    if type(_G.IsInInstance) == "function" then
+        local okInst, inst = pcall(_G.IsInInstance)
+        inInstance = okInst and Fn.SafeBool(inst)
+    end
+
+    if Fn.SafeUnitIsUnit(unit, "player") then
+        return getLocalPlayerZone(inInstance)
+    end
+    if Fn.IsRestrictedActive() then
+        return nil
+    end
+
+    local tok = resolveGroupTokenFor(unit, guid)
+    local broadFallback = nil
+
+    -- 1. Party / Raid roster data first
+    if tok then
+        local raidZone = getRaidRosterZone(unit, tok)
+        if raidZone then
+            if not isContinentOrWorldZone(raidZone, nil) then
+                return raidZone
+            end
+            broadFallback = raidZone
+        end
+    end
+
+    -- 2. Same-instance fallback for group members when player is inside an instance
+    if tok and inInstance then
+        local instZone = getLocalPlayerZone(true)
+        if instZone and not isContinentOrWorldZone(instZone, nil) then
+            if type(_G.UnitIsVisible) == "function" then
+                local okVis, vis = pcall(_G.UnitIsVisible, tok)
+                if okVis and Fn.SafeBool(vis) then
+                    return instZone
+                end
+            end
+            local mapName, mapIsBroad = getMapZoneForToken(tok)
+            if mapName and not mapIsBroad then
+                return mapName
+            end
+            return instZone
+        end
+    end
+
+    -- 3. Map API with continent/world guard
+    if tok then
+        local mapName, mapIsBroad = getMapZoneForToken(tok)
+        if mapName then
+            if not mapIsBroad then
+                return mapName
+            end
+            broadFallback = broadFallback or mapName
+        end
+    end
+
+    -- 4. Guild roster fallback when outside the group (or if no specific group/map zone was found)
+    local guildZone = getGuildRosterZone(unit, guid)
+    if guildZone then
+        if not isContinentOrWorldZone(guildZone, nil) then
+            return guildZone
+        end
+        broadFallback = broadFallback or guildZone
+    end
+
+    return broadFallback
 end
 
 local function stripColorMarkup(text)
@@ -1086,6 +1350,12 @@ local function renderUnitTooltip(tooltip, data)
     local db = Fn.EnsureDB()
     if not db.enabled or Fn.IsSecretTable(tooltip) then
         return
+    end
+    if _G.InCombatLockdown then
+        local ok, locked = pcall(_G.InCombatLockdown)
+        if ok and locked then
+            return
+        end
     end
     if tooltip ~= _G.GameTooltip then
         return
@@ -1278,6 +1548,12 @@ local function renderUnitTooltip(tooltip, data)
             local totText = formatTargetOfTarget(unit)
             if totText then
                 tooltip:AddDoubleLine("Target:", totText, 1, 0.82, 0, 1, 1, 1)
+            end
+        end
+        if db.showKillsToLevel ~= false then
+            local kills = Unit.KillsToLevel and Unit.KillsToLevel(unit)
+            if kills then
+                tooltip:AddLine("Kills to level: ~" .. kills, 0.85, 0.85, 0.85)
             end
         end
     end
@@ -1632,7 +1908,8 @@ function Unit.Init()
         stopBarTicker()
         -- Drop custom SetPoints so the next GameTooltip_SetDefaultAnchor cannot
         -- hit "anchor family connection" against GameTooltipDefaultContainer.
-        if type(tooltip.ClearAllPoints) == "function" then
+        local db = Fn.EnsureDB()
+        if db and db.enabled and type(tooltip.ClearAllPoints) == "function" then
             pcall(tooltip.ClearAllPoints, tooltip)
         end
     end)

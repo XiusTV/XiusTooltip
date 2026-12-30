@@ -197,6 +197,9 @@ function DE.GetItemYields(itemRef)
     local instantID, instantEquip, instantClass = GetInstantInfo(itemRef)
     local info = GetFullItemInfo(itemRef)
     if not info then
+        if instantID and ns.GS and ns.GS.RequestItemDataByID then
+            ns.GS.RequestItemDataByID(instantID)
+        end
         return nil
     end
 

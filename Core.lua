@@ -1,5 +1,5 @@
 --[[
-    Xius Tooltip — Core
+    Xius Tooltip â€” Core
     Namespace, defaults, secret-value guards, color helpers, SavedVariables,
     XiusCore module registration, and /xtooltip / /xtt slash commands.
 ]]
@@ -33,7 +33,7 @@ local Fn = ns.Fn
 
 Const.ADDON = addonName
 Const.TITLE = "Xius Tooltip"
-Const.VERSION = "1.2.2"
+Const.VERSION = "1.2.3"
 Const.PREFIX = "|cffFFD100Xius Tooltip:|r "
 Const.WHITE = "Interface\\Buttons\\WHITE8X8"
 Const.BAR_TEXTURE = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
@@ -64,6 +64,7 @@ Const.DEFAULTS = {
     showTalents = true,
     showGearRating = true,
     showZone = true,
+    showKillsToLevel = true,
 
     -- Positioning & layout
     anchorMode = "DEFAULT", -- "DEFAULT" | "CURSOR" | "CUSTOM"
@@ -604,15 +605,6 @@ function Fn.EnsureDB()
     db.hideInCombat = nil
     db.detailedGuildRank = nil
     db.wordWrapLongLines = nil
-    -- Migrate legacy XiusCore QoL disenchant setting once if unset in XiusTooltipDB
-    if db.showDisenchantValue == nil then
-        local coreDB = _G.XiusCoreDB
-        if type(coreDB) == "table" and not Fn.IsSecretTable(coreDB) and type(coreDB.qol) == "table" and not Fn.IsSecretTable(coreDB.qol) then
-            if coreDB.qol.disenchantValue ~= nil then
-                db.showDisenchantValue = coreDB.qol.disenchantValue ~= false
-            end
-        end
-    end
     for k, v in pairs(Const.DEFAULTS) do
         if db[k] == nil then
             db[k] = copyDefault(v)
@@ -658,6 +650,9 @@ function Fn.ApplyLive()
     end
     if ns.Item and ns.Item.ApplySettings then
         ns.Item.ApplySettings(db)
+    end
+    if ns.GS and ns.GS.SyncInspectEvents then
+        ns.GS.SyncInspectEvents()
     end
 end
 
@@ -781,7 +776,7 @@ bootFrame:SetScript("OnEvent", function(_, event, arg1)
         end
         Fn.ApplyLive()
         bootFrame:UnregisterEvent("PLAYER_LOGIN")
-        if State.loaded and State.coreRegistered then
+        if State.loaded then
             bootFrame:UnregisterEvent("ADDON_LOADED")
         end
     end

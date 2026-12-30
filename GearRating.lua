@@ -21,6 +21,17 @@ local remove = table.remove
 local Fn = ns.Fn
 local GS = ns.GS
 
+local function InCombatLocked()
+    if type(_G.InCombatLockdown) ~= "function" then
+        return false
+    end
+    local ok, locked = pcall(_G.InCombatLockdown)
+    if not ok or Fn.IsSecret(locked) then
+        return true
+    end
+    return locked and true or false
+end
+
 ---------------------------------------------------------------------------
 -- Constants, Quality Bands, Slot Modifiers & Formulas
 ---------------------------------------------------------------------------
@@ -825,7 +836,7 @@ function GS.CanInspectUnit(unit)
     if not Fn.SafeUnitIsPlayer(unit) or Fn.SafeUnitIsUnit(unit, "player") then
         return false
     end
-    if type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown() then
+    if InCombatLocked() then
         return false
     end
     if _G.InspectFrame and _G.InspectFrame.IsShown and _G.InspectFrame:IsShown() then
@@ -940,6 +951,9 @@ local function clearPending()
         GS.pending.timer:Cancel()
     end
     GS.pending = nil
+    if GS.eventFrame then
+        GS.eventFrame:UnregisterEvent("INSPECT_READY")
+    end
 end
 
 local function processQueue()
@@ -952,7 +966,7 @@ local function processQueue()
     if #GS.queue == 0 then
         return
     end
-    if type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown() then
+    if InCombatLocked() then
         return
     end
     local now = nowTime()
@@ -992,6 +1006,9 @@ local function processQueue()
                 sentAt = GS.lastInspectAt,
                 timer = timer,
             }
+            if GS.eventFrame then
+                GS.eventFrame:RegisterEvent("INSPECT_READY")
+            end
             local ok = pcall(_G.NotifyInspect, liveUnit)
             if not ok then
                 GS.cooldowns[job.guid] = nowTime() + REJECT_COOLDOWN
@@ -1046,6 +1063,30 @@ end
 -- Initialization & Event Wiring
 ---------------------------------------------------------------------------
 
+function GS.SyncInspectEvents()
+    local f = GS.eventFrame
+    if not f then
+        return
+    end
+    local db = Fn.EnsureDB()
+    local want = db and db.enabled and (db.showGearRating or db.showTalents)
+    if want then
+        f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+        f:RegisterEvent("PLAYER_TARGET_CHANGED")
+        f:RegisterEvent("UNIT_INVENTORY_CHANGED")
+        if GS.pending then
+            f:RegisterEvent("INSPECT_READY")
+        else
+            f:UnregisterEvent("INSPECT_READY")
+        end
+        return
+    end
+    f:UnregisterEvent("UPDATE_MOUSEOVER_UNIT")
+    f:UnregisterEvent("PLAYER_TARGET_CHANGED")
+    f:UnregisterEvent("UNIT_INVENTORY_CHANGED")
+    f:UnregisterEvent("INSPECT_READY")
+end
+
 function GS.Init()
     if GS.initialized then
         return
@@ -1053,8 +1094,7 @@ function GS.Init()
     GS.initialized = true
 
     local f = CreateFrame("Frame")
-    f:RegisterEvent("INSPECT_READY")
-    f:RegisterEvent("UNIT_INVENTORY_CHANGED")
+    GS.eventFrame = f
     local combatRegistered = false
     local core = _G.XiusCore
     if type(core) == "table" and type(core.RegisterCallback) == "function" then
@@ -1064,8 +1104,7 @@ function GS.Init()
     if not combatRegistered then
         f:RegisterEvent("PLAYER_REGEN_ENABLED")
     end
-    f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
-    f:RegisterEvent("PLAYER_TARGET_CHANGED")
+    GS.SyncInspectEvents()
 
     f:SetScript("OnEvent", function(_, event, arg1)
         if event == "INSPECT_READY" then
@@ -1120,6 +1159,9 @@ function GS.Init()
                     unit = u,
                     sentAt = nowTime(),
                 }
+                if GS.eventFrame then
+                    GS.eventFrame:RegisterEvent("INSPECT_READY")
+                end
             end
         end)
     end

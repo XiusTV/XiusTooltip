@@ -160,6 +160,13 @@ local function BuildContentTab(api, db)
         Apply()
     end, "Displays total Gear Rating and average equipped item level for inspected players and yourself.")
 
+    api:AddCheckbox("Show kills to level on mob tooltips", function()
+        return db.showKillsToLevel ~= false
+    end, function(value)
+        db.showKillsToLevel = value and true or false
+        Apply()
+    end, "Adds Kills to level from remaining XP and recent XP from that mob, or a level estimate.")
+
     api:AddCheckbox("Show zone / location", function()
         return db.showZone ~= false
     end, function(value)
