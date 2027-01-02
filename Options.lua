@@ -202,6 +202,20 @@ local function BuildContentTab(api, db)
         db.disenchantDisplayMode = value
         Apply()
     end, "Choose whether the disenchant material breakdown is Always On or shown only while holding Shift, Alt, or Ctrl.")
+
+    api:AddCheckbox("Show herb & ore node skill", function()
+        return db.showNodeSkill ~= false
+    end, function(value)
+        db.showNodeSkill = value and true or false
+        Apply()
+    end, "Appends required Herbalism/Mining skill and your current skill on world node tooltips.")
+
+    api:AddCheckbox("Short green stats (Equip: / Enchanted:)", function()
+        return db.shortGreenStats == true
+    end, function(value)
+        db.shortGreenStats = value and true or false
+        Apply()
+    end, "Condenses verbose Classic Equip: and Enchanted: stat lines (e.g. +1% Hit, +24 Spell Power) on item tooltips.")
 end
 
 local function BuildBarsTab(api, db)

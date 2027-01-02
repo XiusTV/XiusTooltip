@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.4 (2027-01-02)
+
+- Added optional compact stat-line shortening and gathering node required-skill tooltip lines in `ItemTooltip.lua` and `Options.lua`.
+- Refined `UnitTooltip.lua`, `GearRating.lua`, and `Core.lua` for WoW Forever 1.60.1 and XiusCore theme alignment.
+
 ## 1.2.3
 
 ### Added

@@ -76,6 +76,8 @@ Const.DEFAULTS = {
     itemQualityBorder = true,
     showDisenchantValue = true,
     disenchantDisplayMode = "ALWAYS", -- "ALWAYS" | "SHIFT" | "ALT" | "CTRL"
+    showNodeSkill = true,
+    shortGreenStats = false,
 
     -- Borders & docked bars
     classColorBorder = true,

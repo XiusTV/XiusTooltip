@@ -705,10 +705,12 @@ local function probeInactiveInspectGroup(unit, inactiveGroup, templateTrees)
                 groupIndex = inactiveGroup,
                 target = unit,
             })
-            if not okInfo or Fn.IsSecretTable(info) then
+            if not okInfo or type(info) ~= "table" or Fn.IsSecretTable(info) then
                 break
             end
-            local rank = Fn.SafeNumber(info.rank, 0)
+            ---@type any
+            local tInfo = info
+            local rank = Fn.SafeNumber(tInfo.rank, 0)
             if rank > 0 then
                 trees[t].points = trees[t].points + rank
             end

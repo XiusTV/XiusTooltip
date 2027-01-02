@@ -185,6 +185,16 @@ function Unit.ApplyTooltipChrome(tooltip, borderR, borderG, borderB)
 
     local bg = Const.CLASSIC_BG
     local border = Const.CLASSIC_BORDER
+    local core = _G.XiusCore
+    if type(core) == "table" and type(core.GetThemeTokens) == "function" then
+        local t = core:GetThemeTokens()
+        Unit.themeBgPool = Unit.themeBgPool or {}
+        Unit.themeBgPool[1], Unit.themeBgPool[2], Unit.themeBgPool[3], Unit.themeBgPool[4] = t.bgR, t.bgG, t.bgB, 0.94
+        bg = Unit.themeBgPool
+        Unit.themeBorderPool = Unit.themeBorderPool or {}
+        Unit.themeBorderPool[1], Unit.themeBorderPool[2], Unit.themeBorderPool[3], Unit.themeBorderPool[4] = t.borderR, t.borderG, t.borderB, t.borderA
+        border = Unit.themeBorderPool
+    end
     if borderR and borderG and borderB then
         Unit.borderPool = Unit.borderPool or {}
         local bTbl = Unit.borderPool[tooltip]
@@ -732,12 +742,15 @@ end
 ---------------------------------------------------------------------------
 
 function Unit.KillsToLevel(unit)
+    if Fn.IsSecret(unit) then return nil end
+    local tracker = _G.XiusTracker
+    if tracker and tracker.KillsToLevelLine then return tracker.KillsToLevelLine(unit, true) end
     if not unit or Fn.SafeUnitIsPlayer(unit) then
         return nil
     end
     if type(_G.UnitCanAttack) == "function" then
         local ok, can = pcall(_G.UnitCanAttack, "player", unit)
-        if ok and not can then
+        if not ok or Fn.IsSecret(can) or not can then
             return nil
         end
     end
@@ -745,15 +758,15 @@ function Unit.KillsToLevel(unit)
     local maxLevel = 60
     if type(_G.GetMaxPlayerLevel) == "function" then
         local okMax, valMax = pcall(_G.GetMaxPlayerLevel)
-        if okMax and type(valMax) == "number" and valMax > 0 then
+        if okMax and not Fn.IsSecret(valMax) and type(valMax) == "number" and valMax > 0 then
             maxLevel = valMax
         end
     end
     if not level or level <= 0 or level >= maxLevel then
         return nil
     end
-    local xpNow = Fn.SafeNumber and Fn.SafeNumber(_G.UnitXP and _G.UnitXP("player")) or (_G.UnitXP and _G.UnitXP("player"))
-    local xpMax = Fn.SafeNumber and Fn.SafeNumber(_G.UnitXPMax and _G.UnitXPMax("player")) or (_G.UnitXPMax and _G.UnitXPMax("player"))
+    local xpNow = Fn.SafeNumber(_G.UnitXP and _G.UnitXP("player"))
+    local xpMax = Fn.SafeNumber(_G.UnitXPMax and _G.UnitXPMax("player"))
     if type(xpNow) ~= "number" or type(xpMax) ~= "number" or xpMax <= 0 or xpMax <= xpNow then
         return nil
     end
@@ -763,7 +776,7 @@ function Unit.KillsToLevel(unit)
     end
     if type(_G.UnitIsTrivial) == "function" then
         local okT, trivial = pcall(_G.UnitIsTrivial, unit)
-        if okT and trivial == true then
+        if not okT or Fn.IsSecret(trivial) or trivial == true then
             return nil
         end
     end
@@ -797,7 +810,7 @@ function Unit.KillsToLevel(unit)
         local class
         if type(_G.UnitClassification) == "function" then
             local ok, value = pcall(_G.UnitClassification, unit)
-            class = ok and value or nil
+            class = ok and Fn.SafeString(value) or nil
         end
         if class == "elite" or class == "rareelite" or class == "worldboss" then
             per = per * 2
@@ -811,7 +824,7 @@ function Unit.KillsToLevel(unit)
     local rested = 0
     if type(_G.GetXPExhaustion) == "function" then
         local ok, value = pcall(_G.GetXPExhaustion)
-        if ok and type(value) == "number" then
+        if ok and not Fn.IsSecret(value) and type(value) == "number" then
             rested = value
         end
     end
@@ -1114,7 +1127,19 @@ local function getRaidRosterZone(unit, tok)
 end
 
 local function getGuildRosterZone(unit, guid)
-    if type(_G.IsInGuild) ~= "function" or not _G.IsInGuild() then
+    local core = _G.XiusCore
+    local cache = core and core.UseService and core:UseService("GuildRosterCache")
+    local roster = cache and cache.Get and cache:Get()
+    if roster and roster.count > 0 then
+        local row = roster.byGUID[Fn.SafeString(guid)]
+        if not row then
+            local name = Fn.SafeUnitName(unit)
+            row = roster.byName[name] or roster.byShortName and roster.byShortName[name]
+        end
+        if row and row.zone and row.zone ~= "" then return row.zone end
+        return nil
+    end
+    if type(_G.IsInGuild) ~= "function" or not Fn.SafeBool(_G.IsInGuild()) then
         return nil
     end
     if type(_G.GetNumGuildMembers) ~= "function" or type(_G.GetGuildRosterInfo) ~= "function" then
@@ -1131,7 +1156,7 @@ local function getGuildRosterZone(unit, guid)
         unitName = okN and Fn.SafeString(n)
     end
     for i = 1, total do
-        local okG, fullName, _, _, _, zone, _, _, _, _, _, _, _, _, _, _, _, memberGUID = pcall(_G.GetGuildRosterInfo, i)
+        local okG, fullName, _, _, _, _, zone, _, _, _, _, _, _, _, _, _, _, memberGUID = pcall(_G.GetGuildRosterInfo, i)
         if okG then
             local matched = false
             if guid and Fn.SafeEquals(Fn.SafeString(memberGUID), guid) then
@@ -1322,6 +1347,11 @@ local function stripFrameSettingsLine(tooltip)
 end
 
 local function formatTargetOfTarget(unit)
+    -- Guard against appending Target-of-Target while GameTooltip is fading out
+    -- after the cursor left a unit (prevents tooltip:Show() from canceling fade).
+    if unit == "mouseover" and not Fn.SafeUnitExists("mouseover") then
+        return nil
+    end
     local targetTok = Fn.SafeUnitIsUnit(unit, "player") and "target" or (unit .. "target")
     if not Fn.SafeUnitExists(targetTok) then
         return nil
@@ -1561,8 +1591,10 @@ local function renderUnitTooltip(tooltip, data)
     stripFrameSettingsLine(tooltip)
     Unit.WrapTooltipLines(tooltip)
     applyBottomPadding(tooltip)
-    pcall(tooltip.Show, tooltip)
-    startBarTicker(unit, guid)
+    if unit ~= "mouseover" or Fn.SafeUnitExists("mouseover") then
+        pcall(tooltip.Show, tooltip)
+        startBarTicker(unit, guid)
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -1656,33 +1688,6 @@ local function ensureAnchorFrame()
     label:SetTextColor(1.0, 0.82, 0.0)
     label:SetText("Xius Tooltip Anchor")
 
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self)
-        local core = _G.XiusCore
-        if core and core.Movers and core.Movers.BeginDragKey then
-            pcall(core.Movers.BeginDragKey, core.Movers, "TooltipAnchor")
-        end
-        self:StartMoving()
-    end)
-    f:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint(1)
-        local db = Fn.EnsureDB()
-        db.customPos = {
-            point = point or "BOTTOMRIGHT",
-            relPoint = relPoint or "BOTTOMRIGHT",
-            x = floor((x or -80) + 0.5),
-            y = floor((y or 140) + 0.5),
-        }
-        db.anchorMode = "CUSTOM"
-        local core = _G.XiusCore
-        if core and core.Movers and core.Movers.EndDragKey then
-            pcall(core.Movers.EndDragKey, core.Movers, "TooltipAnchor")
-        end
-        if ns.Options and ns.Options.RefreshIfOpen then
-            ns.Options.RefreshIfOpen()
-        end
-    end)
 
     Unit.anchorFrame = f
     Unit.ApplyAnchorPosition()
@@ -1694,6 +1699,9 @@ function Unit.ApplyAnchorPosition()
     if not f then
         return
     end
+    local mover = _G.XiusCore.Mover
+    if mover:Defer("TooltipPosition", Unit.ApplyAnchorPosition) then return end
+    if mover:Apply("TooltipAnchor") then return end
     local db = Fn.EnsureDB()
     f:ClearAllPoints()
     if type(db.customPos) == "table" and db.customPos.x and db.customPos.y then
@@ -1712,14 +1720,15 @@ end
 function Unit.ResetMoverPosition()
     local db = Fn.EnsureDB()
     db.customPos = nil
-    Unit.ApplyAnchorPosition()
     local core = _G.XiusCore
     if core and core.Movers and core.Movers.ClearSavedPosition then
         pcall(core.Movers.ClearSavedPosition, core.Movers, "TooltipAnchor")
     end
+    Unit.ApplyAnchorPosition()
 end
 
 function Unit.SetMoverUnlocked(unlocked)
+    if _G.XiusCore.Mover:Defer("TooltipVisibility", function() Unit.SetMoverUnlocked(unlocked) end) then return end
     local f = ensureAnchorFrame()
     State.moverUnlocked = unlocked and true or false
     if State.moverUnlocked then
@@ -1739,32 +1748,32 @@ function Unit.RegisterMoverWithCore()
     if type(core) ~= "table" or type(core.RegisterMover) ~= "function" then
         return
     end
+    local mover = core.Mover
+    if mover:Defer("TooltipRegistration", Unit.RegisterMoverWithCore) then return end
     local f = ensureAnchorFrame()
-    if core.Movers and core.Movers.SetDefaultPosition then
-        pcall(core.Movers.SetDefaultPosition, core.Movers, "TooltipAnchor", "BOTTOMRIGHT", "BOTTOMRIGHT", -80, 140)
-    end
-    pcall(core.RegisterMover, core, "TooltipAnchor", f, "Tooltip Anchor",
-        function(unlocked)
-            Unit.SetMoverUnlocked(unlocked)
-        end,
-        function()
-            Unit.ResetMoverPosition()
-        end,
-        function(_, point, relPoint, x, y)
+    mover:BindHUD("TooltipAnchor", f, {
+        label = "Tooltip Anchor", legacyPos = Fn.EnsureDB().customPos or mover:LegacyTooltipPosition(),
+        defaultPoint = "BOTTOMRIGHT", defaultRelativePoint = "BOTTOMRIGHT", defaultX = -80, defaultY = 140,
+        canDrag = function() return State.moverUnlocked end,
+        onReset = Unit.ResetMoverPosition,
+        onSave = function(_, point, relPoint, x, y)
             local db = Fn.EnsureDB()
-            db.customPos = {
-                point = point or "BOTTOMRIGHT",
-                relPoint = relPoint or "BOTTOMRIGHT",
-                x = floor((x or -80) + 0.5),
-                y = floor((y or 140) + 0.5),
-            }
+            db.customPos = { point = point, relPoint = relPoint, x = floor(x + 0.5), y = floor(y + 0.5) }
             db.anchorMode = "CUSTOM"
-        end
-    )
+            if ns.Options and ns.Options.RefreshIfOpen then ns.Options.RefreshIfOpen() end
+        end,
+    })
     Unit.moverRegistered = true
 end
 
 local function onSetDefaultAnchor(tooltip, parent)
+    if Fn.IsSecret(tooltip) or Fn.IsSecret(parent) or tooltip ~= _G.GameTooltip then return end
+    if _G.InCombatLockdown and _G.InCombatLockdown() then
+        _G.XiusCore.Mover:Defer("tooltip", function()
+            if tooltip:IsShown() and tooltip:GetOwner() == parent then onSetDefaultAnchor(tooltip, parent) end
+        end)
+        return
+    end
     local db = Fn.EnsureDB()
     if not db.enabled or tooltip ~= _G.GameTooltip then
         return
@@ -1773,6 +1782,7 @@ local function onSetDefaultAnchor(tooltip, parent)
     if db.anchorMode == "CURSOR" then
         local isActionOrBag = false
         if type(parent) == "table" and not Fn.IsSecret(parent) then
+            if Fn.IsSecret(parent.action) or Fn.IsSecret(parent.spellId) then return end
             if parent.action ~= nil or parent.spellId ~= nil or type(parent.GetBagID) == "function" then
                 isActionOrBag = true
             end
@@ -1787,8 +1797,17 @@ local function onSetDefaultAnchor(tooltip, parent)
         end
     elseif db.anchorMode == "CUSTOM" then
         local anchor = ensureAnchorFrame()
+        local saved = _G.XiusCore.Mover:GetSaved("TooltipAnchor")
+        if saved then
+            local pt, _, rp, x, y = anchor:GetPoint(1)
+            if Fn.IsSecret(pt) or Fn.IsSecret(rp) or Fn.IsSecret(x) or Fn.IsSecret(y) then return end
+            if pt ~= saved.point or rp ~= saved.relativePoint or x ~= saved.x or y ~= saved.y then
+                _G.XiusCore.Mover:Apply("TooltipAnchor")
+            end
+        end
         local cx, cy = anchor:GetCenter()
         local px, py = _G.UIParent:GetCenter()
+        if Fn.IsSecret(cx) or Fn.IsSecret(cy) or Fn.IsSecret(px) or Fn.IsSecret(py) then return end
         local vPoint = (cy and py and cy > py) and "TOP" or "BOTTOM"
         local hPoint = (cx and px and cx > px) and "RIGHT" or "LEFT"
         local tipPoint = vPoint .. hPoint
@@ -1909,7 +1928,10 @@ function Unit.Init()
         -- Drop custom SetPoints so the next GameTooltip_SetDefaultAnchor cannot
         -- hit "anchor family connection" against GameTooltipDefaultContainer.
         local db = Fn.EnsureDB()
-        if db and db.enabled and type(tooltip.ClearAllPoints) == "function" then
+        if db and db.enabled and type(tooltip.ClearAllPoints) == "function" and not Fn.IsSecret(tooltip) then
+            if core.Mover:Defer("tooltip", function()
+                if not tooltip:IsShown() then pcall(tooltip.ClearAllPoints, tooltip) end
+            end) then return end
             pcall(tooltip.ClearAllPoints, tooltip)
         end
     end)
@@ -1935,10 +1957,11 @@ function Unit.Init()
 
     -- XiusCore clears leftover SetPoints before Blizzard's default-container
     -- SetPoint; this post-hook then applies CURSOR / CUSTOM / bar-bump anchors.
-    if XiusCore and XiusCore.InstallTooltipAnchorGuard then
-        pcall(XiusCore.InstallTooltipAnchorGuard, XiusCore)
+    if core and core.InstallTooltipAnchorGuard then
+        pcall(core.InstallTooltipAnchorGuard, core)
     end
-    if type(_G.hooksecurefunc) == "function" and type(_G.GameTooltip_SetDefaultAnchor) == "function" then
+    local delegated = core.Mover:ClaimTooltip(onSetDefaultAnchor)
+    if not delegated and type(_G.hooksecurefunc) == "function" and type(_G.GameTooltip_SetDefaultAnchor) == "function" then
         _G.hooksecurefunc("GameTooltip_SetDefaultAnchor", onSetDefaultAnchor)
     end
 
